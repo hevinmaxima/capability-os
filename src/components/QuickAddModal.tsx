@@ -2,8 +2,10 @@ import { ChevronDown } from 'lucide-react';
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { COST_TIER_NAMES, DEFAULT_COST_LABEL } from '../lib/cost';
 import { cn, DOMAIN_META, DOMAINS, ITEM_TYPES, STATUS_META, STATUSES, TYPE_META, UNLOCK_META, UNLOCK_TYPES } from '../lib/meta';
+import { NOT_TRIED_BADGE } from '../lib/unlock';
 import { useApp } from '../state/AppContext';
 import type { CostTier, DomainTag, InventoryItem, ItemStatus, ItemType, UnlockType } from '../types/inventory';
+import type { RadarSignal } from '../types/signals';
 import { ConfirmButton } from './ConfirmButton';
 import { Field, FieldGroup } from './Field';
 import { ItemPicker } from './ItemPicker';
@@ -77,17 +79,32 @@ function badgeText(form: Form): string {
   return form.before.trim() && form.now.trim() ? `${form.before.trim()} → ${form.now.trim()}` : '';
 }
 
+/** A radar signal fills in everything except what it unlocks, which only the user can judge. */
+function formFromSignal(signal: RadarSignal): Form {
+  return {
+    ...initialForm(undefined, ''),
+    name: signal.title,
+    type: signal.suggestedType,
+    domains: signal.suggestedDomains,
+    tagline: signal.summary.length > 90 ? `${signal.summary.slice(0, 89).trimEnd()}…` : signal.summary,
+    now: signal.suggestedUnlockHint ?? '',
+    costTier: signal.suggestedCostTier,
+    sourceUrl: signal.sourceUrl,
+  };
+}
+
 const PLACEHOLDERS: Record<UnlockType, [before: string, now: string]> = {
   new_capability: ['Needed a full 3D team', 'One prompt'],
   time_compression: ['3 days', '15 min'],
   quality_jump: ['Rough drafts', 'Studio finish'],
 };
 
-export function QuickAddModal({ editId }: { editId?: string }) {
-  const { db, itemsById, closeDialog, createItem, updateItem, deleteItem } = useApp();
+export function QuickAddModal({ editId, signalId }: { editId?: string; signalId?: string }) {
+  const { db, itemsById, radar, closeDialog, createItem, updateItem, deleteItem } = useApp();
   const editing = editId ? itemsById.get(editId) : undefined;
   const [replacedBefore] = useState(() => db.items.find((item) => editing && item.supersededById === editing.id)?.id ?? '');
-  const [form, setForm] = useState(() => initialForm(editing, replacedBefore));
+  const [signal] = useState(() => radar.data?.signals.find((entry) => entry.id === signalId));
+  const [form, setForm] = useState(() => (signal ? formFromSignal(signal) : initialForm(editing, replacedBefore)));
   const [details, setDetails] = useState(Boolean(editing));
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -96,6 +113,8 @@ export function QuickAddModal({ editId }: { editId?: string }) {
     setForm((current) => ({ ...current, ...patch }));
     setError('');
   };
+  /** Recording a real unlock replaces the badge a one-click Watch leaves behind. */
+  const setUnlock = (patch: Partial<Form>) => set(form.badge === NOT_TRIED_BADGE ? { ...patch, badge: '' } : patch);
   const costTier = form.costTier ?? USUAL_COST[form.type];
   const costLabel = form.costLabel.trim() || DEFAULT_COST_LABEL[costTier];
   const badge = badgeText(form);
@@ -127,7 +146,7 @@ export function QuickAddModal({ editId }: { editId?: string }) {
       ...(form.supersedesId === replacedBefore ? {} : { supersedesId: form.supersedesId }),
     };
     setSaving(true);
-    const saved = await (editing ? updateItem(editing.id, draft) : createItem(draft));
+    const saved = await (editing ? updateItem(editing.id, draft) : createItem(draft, signal?.id));
     setSaving(false);
     if (saved) closeDialog();
   };
@@ -137,12 +156,12 @@ export function QuickAddModal({ editId }: { editId?: string }) {
   };
 
   return (
-    <Modal title={editing ? `Edit ${editing.name}` : 'Quick Add'} onClose={closeDialog}>
+    <Modal title={editing ? `Edit ${editing.name}` : signal ? 'Promote to Inventory' : 'Quick Add'} onClose={closeDialog}>
       <form onSubmit={submit} onKeyDown={submitOnCtrlEnter} noValidate className="flex min-h-0 flex-col">
         <div className="space-y-4 overflow-y-auto p-5">
           <Field label="Name">
             <input
-              data-autofocus
+              data-autofocus={signal ? undefined : true}
               className="field"
               value={form.name}
               placeholder="What is it called?"
@@ -189,7 +208,7 @@ export function QuickAddModal({ editId }: { editId?: string }) {
           <FieldGroup label="Unlock impact">
             <div className="flex flex-wrap items-center gap-1.5">
               {UNLOCK_TYPES.map((type) => (
-                <TogglePill key={type} selected={form.unlockType === type} onClick={() => set({ unlockType: type })}>
+                <TogglePill key={type} selected={form.unlockType === type} onClick={() => setUnlock({ unlockType: type })}>
                   <span aria-hidden>{UNLOCK_META[type].symbol}</span> {UNLOCK_META[type].label}
                 </TogglePill>
               ))}
@@ -198,9 +217,10 @@ export function QuickAddModal({ editId }: { editId?: string }) {
               <input
                 className="field"
                 aria-label="Before"
+                data-autofocus={signal ? true : undefined}
                 placeholder={`Before: ${beforeHint}`}
                 value={form.before}
-                onChange={(event) => set({ before: event.target.value })}
+                onChange={(event) => setUnlock({ before: event.target.value })}
               />
               <span className="text-muted" aria-hidden>
                 →
@@ -210,7 +230,7 @@ export function QuickAddModal({ editId }: { editId?: string }) {
                 aria-label="Now"
                 placeholder={`Now: ${nowHint}`}
                 value={form.now}
-                onChange={(event) => set({ now: event.target.value })}
+                onChange={(event) => setUnlock({ now: event.target.value })}
               />
             </div>
           </FieldGroup>
@@ -229,6 +249,7 @@ export function QuickAddModal({ editId }: { editId?: string }) {
             {!details && (
               <span className="truncate text-xs font-normal">
                 {costLabel}, {STATUS_META[form.status].label}
+                {signal && URL.canParse(form.sourceUrl) && `, ${new URL(form.sourceUrl).host}`}
               </span>
             )}
           </button>

@@ -13,14 +13,14 @@ import type {
 export class ValidationError extends Error {}
 
 // Records rather than arrays, so adding a union member without listing it here fails type-checking.
-const TYPES: Record<ItemType, true> = {
+export const TYPES: Record<ItemType, true> = {
   skill: true, paid_model: true, local_llm: true, agent: true, video_gen: true, world_3d: true, media_gen: true,
 };
-const DOMAINS: Record<DomainTag, true> = {
+export const DOMAINS: Record<DomainTag, true> = {
   '3D & Game Dev': true, 'Video Generation': true, 'Coding & Apps': true, 'Automation & Agents': true,
   'Visuals & Design': true, 'Audio & Voice': true, 'Research & Strategy': true,
 };
-const COSTS: Record<CostTier, true> = {
+export const COSTS: Record<CostTier, true> = {
   free_local: true, free_cloud: true, freemium: true, paid_sub: true, pay_per_api: true,
 };
 const UNLOCKS: Record<UnlockType, true> = { new_capability: true, time_compression: true, quality_jump: true };
@@ -28,32 +28,32 @@ const STATUSES: Record<ItemStatus, true> = { adopted: true, testing: true, watch
 
 type Obj = Record<string, unknown>;
 
-function object(value: unknown, field: string): Obj {
+export function object(value: unknown, field: string): Obj {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new ValidationError(`${field} must be an object`);
   }
   return value as Obj;
 }
 
-function text(value: unknown, field: string): string {
+export function text(value: unknown, field: string): string {
   if (typeof value !== 'string' || !value.trim()) throw new ValidationError(`${field} is required`);
   return value.trim();
 }
 
-function optionalText(value: unknown, field: string): string | undefined {
+export function optionalText(value: unknown, field: string): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string') throw new ValidationError(`${field} must be text`);
   return value.trim() || undefined;
 }
 
-function oneOf<T extends string>(value: unknown, allowed: Record<T, true>, field: string): T {
+export function oneOf<T extends string>(value: unknown, allowed: Record<T, true>, field: string): T {
   if (typeof value !== 'string' || !Object.hasOwn(allowed, value)) {
     throw new ValidationError(`${field} must be one of: ${Object.keys(allowed).join(', ')}`);
   }
   return value as T;
 }
 
-function textList(value: unknown, field: string): string[] {
+export function textList(value: unknown, field: string): string[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw new ValidationError(`${field} must be a list`);
   const cleaned = value.map((entry) => optionalText(entry, `${field} entries`)).filter((v): v is string => !!v);
@@ -61,7 +61,7 @@ function textList(value: unknown, field: string): string[] {
 }
 
 /** Only http(s): the UI renders these as links, so a javascript: URL must never be stored. */
-function url(value: unknown, field: string): string | undefined {
+export function url(value: unknown, field: string): string | undefined {
   const raw = optionalText(value, field);
   if (!raw) return undefined;
   if (!/^https?:\/\//i.test(raw) || !URL.canParse(raw)) {
@@ -70,7 +70,7 @@ function url(value: unknown, field: string): string | undefined {
   return raw;
 }
 
-function isoDate(value: unknown, field: string): string {
+export function isoDate(value: unknown, field: string): string {
   const raw = text(value, field);
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) throw new ValidationError(`${field} must be a valid date`);
@@ -126,7 +126,7 @@ export function parseShowcase(value: unknown): ShowcaseRecipe {
   };
 }
 
-function parseList<T extends { id: string }>(value: unknown, field: string, parse: (v: unknown) => T): T[] {
+export function parseList<T extends { id: string }>(value: unknown, field: string, parse: (v: unknown) => T): T[] {
   if (!Array.isArray(value)) throw new ValidationError(`Not a CapabilityOS backup: "${field}" list is missing`);
   const seen = new Set<string>();
   return value.map((entry, index) => {

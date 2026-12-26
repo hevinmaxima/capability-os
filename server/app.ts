@@ -1,10 +1,11 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { addItem, addShowcase, NotFoundError, removeItem, removeShowcase, updateItem } from './operations';
+import type { RadarService } from './radarService';
 import type { InventoryStore } from './store';
 import { ValidationError } from './validate';
 
 /** Every mutation responds with the full database, so the UI never has to reconcile links itself. */
-export function createApp(store: InventoryStore) {
+export function createApp(store: InventoryStore, radar: RadarService) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '25mb' }));
@@ -14,6 +15,12 @@ export function createApp(store: InventoryStore) {
   });
 
   app.post('/api/items', async (req, res) => {
+    // Sent when Quick Add was opened from a radar signal, which is then marked as promoted.
+    const { signalId, ...draft } = (req.body ?? {}) as Record<string, unknown>;
+    if (typeof signalId === 'string') {
+      res.status(201).json(await radar.promote(signalId, draft));
+      return;
+    }
     const { result, db } = await store.update((data) => addItem(data, req.body));
     res.status(201).json({ item: result, db });
   });
@@ -46,6 +53,34 @@ export function createApp(store: InventoryStore) {
     const db = await store.read();
     res.attachment(`capability-os-${db.updatedAt.slice(0, 10)}.json`);
     res.type('json').send(`${JSON.stringify(db, null, 2)}\n`);
+  });
+
+  app.get('/api/signals', async (_req, res) => {
+    res.json(await radar.read());
+  });
+
+  app.post('/api/signals/sync', async (_req, res) => {
+    res.json(await radar.sync());
+  });
+
+  app.post('/api/signals/dismiss-all-visible', async (req, res) => {
+    res.json(await radar.dismissMany(req.body));
+  });
+
+  app.post('/api/signals/restore', async (req, res) => {
+    res.json(await radar.restore(req.body));
+  });
+
+  app.put('/api/signals/config', async (req, res) => {
+    res.json(await radar.configure(req.body));
+  });
+
+  app.post('/api/signals/:id/dismiss', async (req, res) => {
+    res.json(await radar.dismiss(req.params.id));
+  });
+
+  app.post('/api/signals/:id/quick-watch', async (req, res) => {
+    res.json(await radar.quickWatch(req.params.id));
   });
 
   app.use('/api', (_req, res) => {

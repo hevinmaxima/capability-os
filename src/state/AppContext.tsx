@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from '../lib/api';
 import type { InventoryDatabase, InventoryItem, ItemDraft, ShowcaseDraft } from '../types/inventory';
+import { useRadar } from './useRadar';
 
 export const VIEWS = ['stack', 'inventory', 'radar', 'showcase'] as const;
 export type View = (typeof VIEWS)[number];
@@ -15,7 +16,8 @@ export interface Toast {
 /** Which full-screen dialog is open. Only one can be at a time. */
 export type Dialog =
   | { kind: 'palette' }
-  | { kind: 'item'; editId?: string }
+  | { kind: 'item'; editId?: string; signalId?: string }
+  | { kind: 'sources' }
   | { kind: 'showcase'; draft?: Partial<ShowcaseDraft> }
   | { kind: 'compare' };
 
@@ -37,13 +39,15 @@ function useAppState(db: InventoryDatabase, setDb: (db: InventoryDatabase) => vo
   const nextToast = useRef(1);
   const dismissToast = useCallback((id: number) => setToasts((list) => list.filter((toast) => toast.id !== id)), []);
   const toast = useCallback(
-    (message: string, options: Partial<Pick<Toast, 'tone' | 'action'>> = {}) => {
+    (message: string, { duration, ...options }: Partial<Pick<Toast, 'tone' | 'action'>> & { duration?: number } = {}) => {
       const id = nextToast.current++;
       setToasts((list) => [...list.slice(-2), { id, message, tone: 'ok', ...options }]);
-      window.setTimeout(() => dismissToast(id), options.action || options.tone === 'error' ? 6000 : 3000);
+      window.setTimeout(() => dismissToast(id), duration ?? (options.action || options.tone === 'error' ? 6000 : 3000));
     },
     [dismissToast],
   );
+
+  const radar = useRadar(setDb, toast);
 
   const [dialog, setDialog] = useState<Dialog | null>(null);
 
@@ -71,6 +75,7 @@ function useAppState(db: InventoryDatabase, setDb: (db: InventoryDatabase) => vo
   return {
     db,
     itemsById,
+    radar,
     view,
     setView,
     toasts,
@@ -107,7 +112,12 @@ function useAppState(db: InventoryDatabase, setDb: (db: InventoryDatabase) => vo
     },
     clearFocusedShowcase: () => setFocusedShowcase(null),
 
-    createItem: (draft: ItemDraft) => save(() => api.createItem(draft), `${draft.name} added`),
+    createItem: (draft: ItemDraft, signalId?: string) =>
+      save(async () => {
+        const saved = await api.createItem(draft, signalId);
+        if (saved.signal) radar.merge([saved.signal]);
+        return saved;
+      }, `${draft.name} added`),
     updateItem: (id: string, patch: Partial<ItemDraft>, message = 'Saved') =>
       save(() => api.updateItem(id, patch), message),
     markSuperseded: (item: InventoryItem) =>

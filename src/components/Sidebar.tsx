@@ -14,7 +14,7 @@ export const NAV: { view: View; label: string; icon: LucideIcon }[] = [
 const COLLAPSED_KEY = 'capability-os:sidebar-collapsed';
 
 export function Sidebar() {
-  const { view, setView } = useApp();
+  const { view, setView, radar } = useApp();
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === '1');
   const [backupOpen, setBackupOpen] = useState(false);
 
@@ -37,20 +37,33 @@ export function Sidebar() {
         <span className={cn(text, 'text-base font-bold')}>CapabilityOS</span>
       </div>
       <nav aria-label="Main" className="space-y-1">
-        {NAV.map(({ view: target, label, icon: Icon }) => (
-          <button
-            key={target}
-            type="button"
-            title={label}
-            aria-label={label}
-            aria-current={target === view ? 'page' : undefined}
-            onClick={() => setView(target)}
-            className={cn(row, target === view ? 'bg-elevated text-fg' : 'text-muted hover:bg-elevated/60 hover:text-fg')}
-          >
-            <Icon size={17} className="shrink-0" aria-hidden />
-            <span className={text}>{label}</span>
-          </button>
-        ))}
+        {NAV.map(({ view: target, label, icon: Icon }) => {
+          const unread = target === 'radar' ? radar.newCount : 0;
+          const name = unread > 0 ? `${label}, ${unread} new` : label;
+          return (
+            <button
+              key={target}
+              type="button"
+              title={name}
+              aria-label={name}
+              aria-current={target === view ? 'page' : undefined}
+              onClick={() => setView(target)}
+              className={cn(row, target === view ? 'bg-elevated text-fg' : 'text-muted hover:bg-elevated/60 hover:text-fg')}
+            >
+              <span className="relative shrink-0">
+                <Icon size={17} aria-hidden />
+                {/* The icon rail has no room for a number, so it shows a dot. */}
+                {unread > 0 && <span className={cn('absolute -right-1 -top-1 h-2 w-2 rounded-full bg-emerald-500', !collapsed && 'md:hidden')} />}
+              </span>
+              <span className={text}>{label}</span>
+              {unread > 0 && (
+                <span className={cn(text, 'ml-auto rounded-full bg-emerald-500/15 px-1.5 text-xs font-semibold tabular-nums text-emerald-300')}>
+                  {unread > 99 ? '99+' : unread}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </nav>
       <div className="mt-auto space-y-1">
         <button

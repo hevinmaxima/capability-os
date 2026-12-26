@@ -6,6 +6,7 @@ import { ItemDrawer } from './components/ItemDrawer';
 import { QuickAddModal } from './components/QuickAddModal';
 import { ShowcaseModal } from './components/ShowcaseModal';
 import { Sidebar } from './components/Sidebar';
+import { SourcesDrawer } from './components/SourcesDrawer';
 import { Toasts } from './components/Toasts';
 import { useApp, VIEWS, type View } from './state/AppContext';
 import { DailyRadarView } from './views/DailyRadarView';
@@ -70,7 +71,8 @@ export default function App() {
       <CompareTray />
       {trail.length > 0 && <ItemDrawer />}
       {dialog?.kind === 'palette' && <CommandPalette />}
-      {dialog?.kind === 'item' && <QuickAddModal editId={dialog.editId} />}
+      {dialog?.kind === 'item' && <QuickAddModal editId={dialog.editId} signalId={dialog.signalId} />}
+      {dialog?.kind === 'sources' && <SourcesDrawer />}
       {dialog?.kind === 'showcase' && <ShowcaseModal draft={dialog.draft} />}
       {dialog?.kind === 'compare' && <CompareModal />}
       <Toasts />

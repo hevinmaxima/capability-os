@@ -122,6 +122,24 @@ describe('fetchSources', () => {
       expect(new Headers(call.init?.headers).get('authorization')).toBe(call.url.host === 'api.github.com' ? 'Bearer secret' : null);
     }
   });
+  it('stays within the 10 searches a minute GitHub allows without a token', async () => {
+    const github = DEFAULT_SOURCES.filter((s) => s.type === 'github');
+    const extra = { ...github[0]!, id: 'custom-gh', urlOrQuery: 'topic:comfyui' };
+    const count = async (sources: SignalSourceConfig[], githubToken?: string) => {
+      const { fetch, calls } = stub(() => json({ items: [repo('a')] }));
+      await fetchSources(sources, { fetch, now: NOW, githubToken });
+      return calls.length;
+    };
+    expect(await count(github)).toBe(10);
+    expect(await count([...github, extra])).toBe(10);
+    expect(await count(github, 'secret')).toBe(14);
+  });
+  it('widens only when the source as a whole found little', async () => {
+    const { fetch, calls } = stub((url) => json({ items: [0, 1].map((i) => repo(`${url.searchParams.get('q')!.slice(0, 9)}-${i}`)) }));
+    const { signals } = await fetchSources([source('gh-agents')], { fetch, now: NOW });
+    expect(signals).toHaveLength(6);
+    expect(calls).toHaveLength(3);
+  });
   it('keeps partial GitHub results, and explains a rate limit when there are none', async () => {
     const partial = stub((url) => (url.searchParams.get('q')!.startsWith('topic:mcp') ? json({ items: [repo('a')] }) : json({}, 403)));
     expect((await fetchSources([source('gh-agents')], { fetch: partial.fetch, now: NOW })).sourceResults[0]).toMatchObject({ ok: true, found: 1 });

@@ -7,6 +7,9 @@ const DAY = 86_400_000;
 const USER_AGENT = 'CapabilityOS-Local';
 // Small caps keep the queue short enough to clear in a minute or two.
 const GITHUB_PER_SEARCH = 5;
+const GITHUB_ENOUGH = 5;
+/** What GitHub allows per minute without a token. */
+const GITHUB_FREE_SEARCHES = 10;
 const FEED_MAX = 5;
 const FEED_MAX_AGE_DAYS = 30;
 const RELEASES_MAX = 3;
@@ -20,6 +23,8 @@ export interface FetchOptions {
 
 interface Context extends FetchOptions {
   signal: AbortSignal;
+  /** Follow-up searches this sync may still make. Shared by every GitHub source. */
+  spareSearches: { left: number };
 }
 
 /** A failure whose message is written for the user. */
@@ -127,7 +132,7 @@ async function fetchHuggingFace(source: SignalSourceConfig, context: Context): P
 
 /**
  * GitHub rejects "topic:a OR topic:b" once other filters are present, so each topic becomes its own
- * search. Plain phrases can share one, which matters: without a token GitHub allows 10 searches a minute.
+ * search. Plain phrases can share one, which keeps the number of searches down.
  */
 function splitSearch(query: string): string[] {
   const terms = query.split(/\s+OR\s+/).map((term) => term.trim()).filter(Boolean);
@@ -136,32 +141,35 @@ function splitSearch(query: string): string[] {
   return [...qualified, ...(phrases.length > 0 ? [phrases.join(' OR ')] : [])];
 }
 
-async function searchGitHub(search: string, context: Context): Promise<Json[]> {
-  const since = (days: number) => new Date(context.now.getTime() - days * DAY).toISOString().slice(0, 10);
-  const run = async (dates: string) => {
-    const url = new URL('https://api.github.com/search/repositories');
-    url.searchParams.set('q', `${search} stars:>150 ${dates}`);
-    url.searchParams.set('sort', 'stars');
-    url.searchParams.set('order', 'desc');
-    url.searchParams.set('per_page', String(GITHUB_PER_SEARCH));
-    const response = await get(url, context, {
-      Accept: 'application/vnd.github+json',
-      ...(context.githubToken ? { Authorization: `Bearer ${context.githubToken}` } : {}),
-    });
-    return objects(((await response.json()) as Json).items);
-  };
-  // Brand-new repositories first. "Recently pushed" alone would return the same old giants every day.
-  const fresh = await run(`created:>${since(14)}`);
-  if (fresh.length >= GITHUB_PER_SEARCH) return fresh;
-  const wider = await run(`created:>${since(90)} pushed:>${since(14)}`).catch(() => []);
-  return [...fresh, ...wider];
+async function searchGitHub(search: string, dates: string, context: Context): Promise<Json[]> {
+  const url = new URL('https://api.github.com/search/repositories');
+  url.searchParams.set('q', `${search} stars:>150 ${dates}`);
+  url.searchParams.set('sort', 'stars');
+  url.searchParams.set('order', 'desc');
+  url.searchParams.set('per_page', String(GITHUB_PER_SEARCH));
+  const response = await get(url, context, {
+    Accept: 'application/vnd.github+json',
+    ...(context.githubToken ? { Authorization: `Bearer ${context.githubToken}` } : {}),
+  });
+  return objects(((await response.json()) as Json).items);
 }
 
 async function fetchGitHub(source: SignalSourceConfig, context: Context): Promise<RawSignal[]> {
-  const settled = await Promise.allSettled(splitSearch(source.urlOrQuery).map((search) => searchGitHub(search, context)));
-  const found = settled.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
+  const since = (days: number) => new Date(context.now.getTime() - days * DAY).toISOString().slice(0, 10);
+  const searches = splitSearch(source.urlOrQuery);
+  // Brand-new repositories first. "Recently pushed" alone would return the same old giants every day.
+  const settled = await Promise.allSettled(searches.map((search) => searchGitHub(search, `created:>${since(14)}`, context)));
   const failure = settled.find((result) => result.status === 'rejected');
   if (failure && settled.every((result) => result.status === 'rejected')) throw failure.reason;
+  const found = settled.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
+
+  if (new Set(found.map((repo) => repo.html_url)).size < GITHUB_ENOUGH) {
+    const wider = searches.filter(() => context.spareSearches.left-- > 0);
+    const more = await Promise.all(
+      wider.map((search) => searchGitHub(search, `created:>${since(90)} pushed:>${since(14)}`, context).catch(() => [])),
+    );
+    found.push(...more.flat());
+  }
   return found.map((repo) => ({
     title: str(repo.name),
     description: str(repo.description),
@@ -244,11 +252,16 @@ export async function fetchSources(
   sources: SignalSourceConfig[],
   options: FetchOptions,
 ): Promise<{ signals: RadarSignal[]; sourceResults: SourceResult[] }> {
+  const enabled = sources.filter((source) => source.enabled);
+  const planned = enabled.filter((source) => source.type === 'github').flatMap((source) => splitSearch(source.urlOrQuery)).length;
+  const spareSearches = { left: options.githubToken ? Infinity : GITHUB_FREE_SEARCHES - planned };
   const outcomes = await Promise.all(
-    sources.filter((source) => source.enabled).map(async (source) => {
+    enabled.map(async (source) => {
       const report = { sourceId: source.id, name: source.name };
       try {
-        const raw = await FETCHERS[source.type](source, { ...options, signal: AbortSignal.timeout(options.timeoutMs ?? 8000) });
+        const raw = await FETCHERS[source.type](source, {
+          ...options, spareSearches, signal: AbortSignal.timeout(options.timeoutMs ?? 8000),
+        });
         const byId = new Map<string, RadarSignal>();
         for (const entry of raw) {
           const signal = buildSignal(entry, options.now);

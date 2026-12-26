@@ -33,14 +33,15 @@ export function SignalRow({ signal }: { signal: RadarSignal }) {
       )}
     >
       <div className="min-h-0 min-w-0 overflow-hidden">
-        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-surface px-4 py-2.5 transition-colors hover:border-zinc-600 lg:flex-nowrap">
-          <span className="flex shrink-0 items-center gap-2 lg:w-52">
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-surface px-4 py-2.5 transition-colors hover:border-zinc-600 xl:flex-nowrap">
+          <span className="flex shrink-0 items-center gap-2 xl:w-52">
             <SourceIcon type={signal.sourceType} name={signal.sourceName} />
             <TypePill type={signal.suggestedType} />
             {signal.metricBadge && <span className="whitespace-nowrap text-xs font-semibold tabular-nums text-muted">{signal.metricBadge}</span>}
           </span>
 
-          <div className="min-w-0 flex-[1_1_100%] lg:flex-1">
+          {/* Between phone and wide desktop, the text takes its own full line under the pills and actions. */}
+          <div className="min-w-0 flex-[1_1_100%] sm:order-last xl:order-none xl:flex-1">
             <div className="flex min-w-0 items-center gap-2">
               <a
                 href={signal.sourceUrl}
@@ -58,12 +59,12 @@ export function SignalRow({ signal }: { signal: RadarSignal }) {
                 </span>
               )}
             </div>
-            <p className="truncate text-muted" title={signal.summary}>
+            <p className="line-clamp-2 text-muted sm:line-clamp-1" title={signal.summary}>
               {signal.summary}
             </p>
           </div>
 
-          <span className="flex shrink-0 items-center gap-1.5">
+          <span className="flex shrink-0 items-center gap-1.5 sm:ml-auto">
             <button
               type="button"
               className="btn-primary px-2.5 py-1.5 text-xs"

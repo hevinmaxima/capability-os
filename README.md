@@ -30,7 +30,7 @@ Open **Sources** in Daily Radar to turn sources on or off, or to add your own:
 - **RSS feed**: any RSS or Atom link. For a GitHub project's releases, use `https://github.com/OWNER/REPO/releases.atom`.
 - **GitHub search**: for example `topic:comfyui OR "motion capture"`. Only recent projects with more than 150 stars are shown.
 
-GitHub allows 10 searches a minute without an account, and a sync usually uses about 8. If you sync several times in a row, GitHub sources may report a rate limit; wait a minute. For a higher limit, set `GITHUB_TOKEN` before `npm run dev`.
+GitHub allows 10 searches a minute without an account, and one sync with the default sources can use all of them. If you sync twice in a row, GitHub sources may report a rate limit; wait a minute. For a higher limit, set `GITHUB_TOKEN` before `npm run dev`.
 
 ### Clearer summaries with Ollama (optional)
 

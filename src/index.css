@@ -1,0 +1,67 @@
+@import '@fontsource-variable/inter';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-canvas text-sm text-fg antialiased;
+  }
+  button:focus-visible,
+  a:focus-visible,
+  summary:focus-visible {
+    @apply outline-none ring-2 ring-emerald-500/70 ring-offset-2 ring-offset-canvas;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #3f3f46 transparent;
+  }
+}
+
+@layer components {
+  .field {
+    @apply w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-fg outline-none transition-colors placeholder:text-zinc-500 focus:border-emerald-500;
+  }
+  .btn {
+    @apply inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-emerald-500 text-canvas hover:bg-emerald-400;
+  }
+  .btn-secondary {
+    @apply btn border border-line bg-elevated text-fg hover:border-zinc-600;
+  }
+  .btn-ghost {
+    @apply btn text-muted hover:bg-elevated hover:text-fg;
+  }
+  .label {
+    @apply text-xs font-medium text-muted;
+  }
+}
+
+/* Keeps every inventory filter on one row on small laptops; dividers only appear from 1280px up. */
+@media (min-width: 1280px) and (max-width: 1439px) {
+  .filter-bar button {
+    gap: 4px;
+    padding-inline: 5px;
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
